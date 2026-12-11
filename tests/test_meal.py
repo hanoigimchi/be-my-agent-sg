@@ -254,14 +254,16 @@ def test_틀린_값은_한국어로_되묻는다():
     b = {"dishes": ["밥", "된장찌개"], "eat_at": "19:00"}
     step = {"do": "볶기", "minutes": 5}
     for tool, a, want in [
-        ("plan_meal", {**b, "custom_dishes": [{"name": "카레", "steps": [step, {"do": "끓이기", "minutes": 2.5}]}]}, "2번 단계의 걸리는 분은 소수나 글자 없이"),
-        ("plan_meal", {**b, "custom_dishes": [{"name": "카레", "steps": [{**step, "uses": ["microwave"]}]}]}, "손(hands), 화구(burner)"),
-        ("plan_meal", {**b, "burners": 2.5}, "화구 수는 소수나 글자 없이"),
-        ("plan_meal", {"dishes": ["밥"]}, "먹을 시각이 빠졌어요"),
-        ("plan_meal", {"dishes": ["밥"], "eat_at": "저녁" * 30}, "먹을 시각이 너무 길어요"),
-        ("plan_meal", {"dishes": ["밥"], "eat_at": "손님 오시는 저녁때쯤"}, "읽지 못했어요. 19:00처럼"),
-        ("replan_meal", {**b, "now": "18:30", "progress": [{"dish": "밥", "doing": 1, "minutes_left": 2.5}]}, "남은 분은 소수나 글자 없이"),
+        ("table_timeline", {**b, "custom_dishes": [{"name": "카레", "steps": [step, {"do": "끓이기", "minutes": 2.5}]}]}, "2번 단계의 걸리는 분은 소수나 글자 없이"),
+        ("table_timeline", {**b, "custom_dishes": [{"name": "카레", "steps": [{**step, "uses": ["microwave"]}]}]}, "손(hands), 화구(burner)"),
+        ("table_timeline", {**b, "burners": 2.5}, "화구 수는 소수나 글자 없이"),
+        ("table_timeline", {"dishes": ["밥"]}, "먹을 시각이 빠졌어요"),
+        ("table_timeline", {"dishes": ["밥"], "eat_at": "저녁" * 30}, "먹을 시각이 너무 길어요"),
+        ("table_timeline", {"dishes": ["밥"], "eat_at": "손님 오시는 저녁때쯤"}, "읽지 못했어요. 19:00처럼"),
+        ("catch_up", {**b, "now": "18:30", "progress": [{"dish": "밥", "doing": 1, "minutes_left": 2.5}]}, "남은 분은 소수나 글자 없이"),
         ("make_dinner", {}, "라는 도구는 없어요"),
+        ("table_timeline", {**b, "just_check": True}, "지금 시각이 있어야"),
+        ("catch_up", {**b, "now": "18:30", "progress": [{"dish": "된장찌개", "doing": "튀기기"}]}, "된장찌개 단계: 1. 멸치·다시마로 육수 끓이기"),
     ]:
         bad, text = _ask(tool, **a)
         assert bad and want in text, text
@@ -287,3 +289,24 @@ def test_글꼴_라이선스를_함께_내보낸다():
         assert f"/web/{f}" in page
         r = c.get(f"/web/{f}")
         assert r.status_code == 200 and word in r.text and r.headers["content-type"].startswith("text/plain")
+
+
+def test_단계를_이름으로_말해도_번호와_같은_답():
+    menu = ["밥", "된장찌개", "호박전", "불고기", "시금치나물"]
+    by_no = service.replan_meal(menu, "19:00", "18:10", [{"dish": "밥", "done": [1]}, {"dish": "불고기", "done": [1, 2], "doing": 3, "minutes_left": 25}, {"dish": "호박전", "done": [1, 2]}])
+    by_name = service.replan_meal(menu, "19:00", "18:10", [{"dish": "쌀밥", "done": ["쌀 씻기"]}, {"dish": "불고기", "doing": "재우기", "minutes_in": 5}, {"dish": "호박전", "done": ["절이기까지"]}])
+    assert by_no == by_name and by_name[0]["eat_at"] == "19:09"
+    loose = service.replan_meal(menu, "19:00", "18:10", [{"dish": "밥", "done": ["1"]}, {"dish": "불고기", "doing": "불고기 재워 두기", "minutes_left": 25}, {"dish": "호박전", "done": ["호박전 절이기"]}])
+    assert loose == by_no
+
+
+def test_도구는_세_개이고_말이_다르다():
+    import asyncio
+
+    from bapsang import server
+
+    tools = asyncio.run(server.mcp.list_tools())
+    assert [t.name for t in tools] == ["table_timeline", "catch_up", "dish_steps"]
+    for t in tools:
+        assert "\n" not in t.description and "요" in t.description
+    assert asyncio.run(server.mcp.call_tool("table_timeline", {"dishes": ["밥", "갈비찜", "잡채", "호박전"], "eat_at": "19:00", "now": "17:30", "just_check": True})).content[0].text.startswith("## 1시간 30분 안에 다 하기는 어려워요")

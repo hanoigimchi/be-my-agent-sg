@@ -1,4 +1,4 @@
-"""도구 네 개의 속. 입력을 읽어 계획을 짜고, 사람이 읽을 글과 화면용 자료를 함께 만든다."""
+"""부엌 도구 세 개가 실제로 하는 일. 요리 목록을 읽어 시간표를 짜고, 사람이 읽을 글과 화면용 자료를 함께 만든다."""
 from __future__ import annotations
 
 import os
@@ -39,7 +39,7 @@ def load_dishes(names: list[str], custom: list[dict] | None = None) -> tuple[Dis
         if d is None:
             near = [x.name for x in search(n)][:4]
             hint = f" 비슷한 요리: {', '.join(near)}." if near else ""
-            raise PlanError(f"기준표에 {josa(f'「{n}」', '이', '가')} 없어요.{hint} 요리법을 보고 단계와 분을 custom_dishes에 넣으면 함께 짤 수 있어요.")
+            raise PlanError(f"기준표에 {josa(f'「{n}」', '이', '가')} 없어요.{hint} 요리법을 단계와 분으로 나눠 custom_dishes에 넣어 주시면 같이 짜 드릴게요.")
         out.append(d)
     out.sort(key=DISHES.index)  # 말한 차례가 달라도 같은 순서가 나오게 한다
     for k, c in enumerate(custom or []):
@@ -128,7 +128,7 @@ def _ready(v: dict) -> str:
 def find_dishes(query: str = "") -> tuple[dict, str]:
     got = search(query)
     if not got:
-        return {"dishes": []}, f"기준표에 「{query}」에 맞는 요리가 없어요. 요리법을 보고 단계와 분을 plan_meal의 custom_dishes에 넣어 주세요."
+        return {"dishes": []}, f"기준표에 「{query}」에 맞는 요리가 없어요. 요리법을 단계와 분으로 나눠 table_timeline의 custom_dishes에 넣어 주세요."
     data, rows = [], []
     for d in got:
         wait = sum(s.minutes for s in d.steps if not s.uses)
@@ -155,7 +155,7 @@ def plan_meal(dishes: list[str], eat_at: str, now: str | None = None, custom: li
         eat = eating(eat_at)
     v = view(ds, p, eat, k)
     link = f"\n\n부엌에서 볼 화면: {v['link']}" if v["link"] else ""
-    text = f"## {v['eat_at']}에 먹으려면 {v['start_at']}에 시작하세요\n\n모두 {dur(v['total'])} 걸려요. 화구 {burners}개, 요리하는 사람 {cooks}명으로 짰어요.\n\n{_list(v)}\n\n### 다 되는 시각\n{_ready(v)}{link}\n\n{_note(ds)} 늦어지면 replan_meal에 지금 시각과 끝낸 단계를 넣으세요."
+    text = f"## {v['eat_at']}에 먹으려면 {v['start_at']}에 시작하세요\n\n모두 {dur(v['total'])} 걸려요. 화구 {burners}개, 요리하는 사람 {cooks}명으로 짰어요.\n\n{_list(v)}\n\n### 다 되는 시각\n{_ready(v)}{link}\n\n{_note(ds)} 하다가 늦어지면 catch_up에 지금 시각과 어디까지 했는지 알려 주세요."
     return v, text
 
 
@@ -166,20 +166,51 @@ def _coming(eat_at: str, now: str) -> tuple[int, int]:
     return eat, t
 
 
+def _syllables(t: str) -> set[str]:
+    return {c for c in squash(t) if "가" <= c <= "힣"}
+
+
+def step_no(dish: Dish, said: int | str) -> int:
+    """단계를 번호(1부터)나 이름(「재우기」, 「불고기 재우기」, 「2」)으로 받아 번호로 바꾼다."""
+    n = len(dish.steps)
+    if isinstance(said, str):
+        t = squash(said)
+        for w in (dish.name, *dish.words):
+            t = t.replace(squash(w), "")
+        for tail in ("까지", "끝", "했어요", "했음", "중"):
+            t = t[: -len(tail)] if t.endswith(tail) and len(t) > len(tail) else t
+        if t.isdigit():
+            said = int(t)
+        else:
+            names = [squash(s.do) for s in dish.steps]
+            hit = [i for i, x in enumerate(names) if x == t] or [i for i, x in enumerate(names) if t and (t in x or x in t)]
+            if not hit and t:
+                score = [len(_syllables(t) & _syllables(x) - {"기"}) for x in names]
+                best = max(score)
+                hit = [i for i, v in enumerate(score) if v == best and v > 0]
+            if len(hit) != 1:
+                steps = ", ".join(f"{i}. {s.do}" for i, s in enumerate(dish.steps, 1))
+                raise PlanError(f"{dish.name}에서 「{str(said)[:20]}」{'이 어느 단계인지 헷갈려요' if hit else '에 맞는 단계를 못 찾았어요'}. {dish.name} 단계: {steps}. 번호나 이 이름으로 알려 주세요.")
+            return hit[0] + 1
+    if not 1 <= said <= n:
+        raise PlanError(f"{dish.name}의 단계 번호는 1부터 {n}까지예요.")
+    return said
+
+
 def _progress(ds: tuple[Dish, ...], progress: list[dict]):
     done, doing = set(), []
     for g in progress:
         idx = next((i for i, d in enumerate(ds) if squash(d.name) == squash(g["dish"]) or find(g["dish"]) is d), None)
         if idx is None:
             raise PlanError(f"{josa('「' + g['dish'] + '」', '은', '는')} 이번 상에 없는 요리예요. 이번 상: {', '.join(d.name for d in ds)}")
-        n = len(ds[idx].steps)
-        nums = [*(g.get("done") or []), *([g["doing"]] if g.get("doing") else [])]
-        if any(x < 1 or x > n for x in nums):
-            raise PlanError(f"{ds[idx].name}의 단계 번호는 1부터 {n}까지예요.")
-        done |= {(idx, x - 1) for x in g.get("done") or []}
-        if g.get("doing"):
-            i = g["doing"] - 1
-            left = g.get("minutes_left")
+        finished = [step_no(ds[idx], x) for x in g.get("done") or []]
+        now_on = step_no(ds[idx], g["doing"]) if g.get("doing") not in (None, "", 0) else None
+        done |= {(idx, x - 1) for x in finished}
+        if now_on:
+            i = now_on - 1
+            left, gone = g.get("minutes_left"), g.get("minutes_in")
+            if left is None and gone is not None:
+                left = ds[idx].steps[i].minutes - gone  # 「재운 지 5분」은 남은 분으로 바꾼다
             if left is not None and left > 300:
                 raise PlanError(f"{ds[idx].name}에 {left}분이 남았다고 들어왔어요. 300분 안쪽으로 다시 알려 주세요.")
             doing.append(Doing(idx, i, max(1, int(left if left is not None else ds[idx].steps[i].minutes))))
@@ -238,7 +269,7 @@ def what_fits(dishes: list[str], eat_at: str, now: str, custom: list[dict] | Non
     room = eat - t
     p, late = replan(ds, k, room - PLATING, (), frozenset())
     if not late:
-        return {"fits": True, "minutes": room, "start_at": hm(eat - p.span), "options": []}, f"{dur(room)} 안에 모두 할 수 있어요. {hm(eat - p.span)}에 시작하면 돼요. 순서는 plan_meal로 짜요."
+        return {"fits": True, "minutes": room, "start_at": hm(eat - p.span), "options": []}, f"{dur(room)} 안에 모두 할 수 있어요. {hm(eat - p.span)}에 시작하면 돼요. 순서는 just_check 없이 다시 물으면 짜 드려요."
     opts = []
     for out in range(1, len(ds)):
         for drop in combinations(range(len(ds)), out):
@@ -251,7 +282,7 @@ def what_fits(dishes: list[str], eat_at: str, now: str, custom: list[dict] | Non
     opts.sort(key=lambda o: ("밥" in o["drop"], o["spare"], o["drop"]))
     opts = opts[:4]
     rows = [f"- {josa(', '.join(o['drop']), '을', '를')} 사 오거나 다음에 하면 나머지를 {dur(o['total'])} 만에 끝내요" for o in opts]
-    body = "\n".join(rows) if rows else "- 한 가지만 해도 시간이 모자라요"
+    body = "\n".join(rows) if rows else "- 어느 걸 빼도 시간이 모자라요. 먹을 시각을 늦추는 게 좋겠어요"
     return {"fits": False, "minutes": room, "late": late, "possible_at": hm(eat + late), "options": opts}, f"## {dur(room)} 안에 다 하기는 어려워요\n\n모두 하면 {hm(eat + late)}에 먹을 수 있어요({late}분 늦음). {hm(eat)}에 먹으려면:\n{body}"
 
 

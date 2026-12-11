@@ -22,8 +22,8 @@ HEAD = {"content-security-policy": "default-src 'self'; frame-ancestors 'none'",
 
 # 값이 틀렸을 때 무엇을 다시 물어야 하는지 알려 줄 이름
 FIELDS = {
-    "dishes": "요리 이름", "dish": "요리 이름", "name": "요리 이름", "query": "찾을 요리 이름", "eat_at": "먹을 시각", "now": "지금 시각", "progress": "끝낸 단계", "done": "끝낸 단계 번호",
-    "doing": "지금 하고 있는 단계 번호", "minutes_left": "남은 분", "minutes": "걸리는 분", "custom_dishes": "직접 넣는 요리", "steps": "요리 단계", "do": "할 일", "uses": "쓰는 것", "after": "먼저 끝낼 단계 번호",
+    "dishes": "요리 이름", "dish": "요리 이름", "name": "요리 이름", "query": "찾을 요리 이름", "eat_at": "먹을 시각", "now": "지금 시각", "progress": "어디까지 했는지", "done": "끝낸 단계",
+    "doing": "지금 하고 있는 단계", "minutes_in": "그 단계를 한 지 몇 분", "just_check": "되는지만 볼지", "minutes_left": "남은 분", "minutes": "걸리는 분", "custom_dishes": "직접 넣는 요리", "steps": "요리 단계", "do": "할 일", "uses": "쓰는 것", "after": "먼저 끝낼 단계 번호",
     "right_after": "바로 이어서 하는지", "serve": "다 된 뒤 두는 법", "burners": "화구 수", "cooks": "요리하는 사람 수", "oven": "오븐이 있는지",
 }
 CHOICES = {
@@ -71,37 +71,47 @@ class Server(MCPServer):
 
 
 mcp = Server(
-    "dinner-at-seven", title="일곱 시에 한 상", version="0.1.0",
-    instructions="집에서 여러 요리를 한 번에 차리는 사람을 돕는 도구입니다. 무엇을 몇 시에 먹을지 들으면 plan_meal로 분 단위 순서를 짭니다. 요리하다 늦어지면 replan_meal, 시간이 모자라면 what_fits를 부릅니다. 기준표에 없는 요리는 레시피를 단계와 분으로 나눠 custom_dishes에 넣되, 레시피에 없는 시간을 어림했다면 사용자에게 어림한 값이라고 알리세요. 도구는 아무것도 저장하지 않으므로 다음 호출에도 같은 요리 목록을 넣으세요.",
+    "dinner-at-seven", title="일곱 시에 한 상", version="0.2.0",
+    instructions=(
+        "집에서 여러 요리를 한 번에 내는 사람의 부엌 시간표예요. "
+        "뭘 몇 시에 먹을지 들으면 table_timeline으로 시작 시각과 순서를 짜요. 「될까요?」처럼 되는지만 물으면 just_check를 켜요. "
+        "요리하다 늦어지면 catch_up에 지금 시각과 어디까지 했는지를 넣어요. 단계는 「재우기」처럼 이름으로 넣어도 돼요. "
+        "요리 하나가 궁금하면 dish_steps로 단계를 봐요. "
+        "시간 계산은 여기서 끝내니까 답에 나온 시각을 그대로 전해 주세요. 아무것도 기억하지 않으니 부를 때마다 요리 목록을 다 넣어 주세요."
+    ),
 )
 
 
 class CustomStep(BaseModel):
     do: Annotated[str, Field(max_length=60, description="할 일. 예: '당근 썰기'")]
-    minutes: Annotated[int, Field(json_schema_extra={"minimum": 1, "maximum": 300})]
-    uses: Annotated[list[Literal["hands", "burner", "oven", "rice_cooker", "wait"]], Field(description="쓰는 것. 썰기 ['hands'], 볶기 ['hands','burner'], 뚜껑 덮고 끓이기 ['burner'], 재우기 ['wait']")] = ["hands"]
-    after: Annotated[list[int] | None, Field(description="먼저 끝나야 하는 단계 번호. 비우면 바로 앞 단계, []면 아무 때나 시작")] = None
-    right_after: Annotated[bool, Field(description="앞 단계가 끝나자마자 해야 하면 true. 예: 데친 뒤 헹구기, 달걀물 입힌 뒤 부치기")] = False
+    minutes: Annotated[int, Field(json_schema_extra={"minimum": 1, "maximum": 300}, description="몇 분 걸리는지")]
+    uses: Annotated[list[Literal["hands", "burner", "oven", "rice_cooker", "wait"]], Field(description="뭘 쓰는지. 썰기는 ['hands'], 볶기는 ['hands','burner'], 뚜껑 덮고 끓이기는 ['burner'], 재우기·불리기는 ['wait']")] = ["hands"]
+    after: Annotated[list[int] | None, Field(description="이 단계 전에 끝나야 하는 단계 번호. 비우면 바로 앞 단계, []면 아무 때나 시작해요")] = None
+    right_after: Annotated[bool, Field(description="앞 단계 끝나자마자 바로 해야 하면 true. 데친 나물 헹구기, 달걀물 입혀 부치기 같은 거요")] = False
 
 
 class CustomDish(BaseModel):
     name: Annotated[str, Field(max_length=30)]
     steps: Annotated[list[CustomStep], Field(json_schema_extra={"minItems": 1, "maxItems": 15})]
-    serve: Annotated[Literal["right_away", "keep_warm", "cool_ok"], Field(description="다 된 뒤. 전·구이·볶음은 right_away, 국·찌개·찜은 keep_warm, 나물·무침은 cool_ok")] = "right_away"
+    serve: Annotated[Literal["right_away", "keep_warm", "cool_ok"], Field(description="다 된 뒤 어떻게 두는지. 전·구이처럼 식으면 맛없는 건 right_away, 국·찌개·찜은 keep_warm, 나물·무침·잡채처럼 식어도 괜찮은 건 cool_ok")] = "right_away"
+
+
+Step = int | Annotated[str, Field(max_length=40)]
 
 
 class Progress(BaseModel):
-    dish: Annotated[str, Field(max_length=30)]
-    done: Annotated[list[int], Field(max_length=15, description="끝낸 단계 번호")] = []
-    doing: Annotated[int | None, Field(description="지금 하고 있는 단계 번호")] = None
-    minutes_left: Annotated[int | None, Field(description="하고 있는 단계가 몇 분 남았는지")] = None
+    dish: Annotated[str, Field(max_length=30, description="요리 이름. 예: '불고기'")]
+    done: Annotated[list[Step], Field(max_length=15, description="끝낸 단계. 이름('절이기')이나 번호(2) 다 돼요. 마지막으로 끝낸 단계 하나만 넣으면 그 앞은 다 끝난 걸로 봐요")] = []
+    doing: Annotated[Step | None, Field(description="지금 하고 있는 단계. 이름('재우기')이나 번호")] = None
+    minutes_in: Annotated[int | None, Field(description="그 단계를 시작한 지 몇 분 됐는지. '재운 지 5분'이면 5")] = None
+    minutes_left: Annotated[int | None, Field(description="그 단계가 몇 분 남았는지. 알면 minutes_in 대신 넣어요")] = None
 
 
-Names = Annotated[list[Annotated[str, Field(max_length=30)]], Field(json_schema_extra={"maxItems": 7}, description="요리 이름. 예: ['밥','된장찌개','불고기']")]
-Custom = Annotated[list[CustomDish], Field(max_length=5, description="기준표에 없는 요리를 단계로 나눠 넣는 곳")]
-Eat = Annotated[str, Field(max_length=40, description="먹을 시각. 24시간제 '19:00'. 아침인지 저녁인지 모르면 사용자에게 묻는다")]
+Names = Annotated[list[Annotated[str, Field(max_length=30)]], Field(json_schema_extra={"maxItems": 7}, description="상에 올릴 요리. 예: ['밥','된장찌개','불고기']")]
+Custom = Annotated[list[CustomDish], Field(max_length=5, description="기준표에 없는 요리. 요리법을 단계와 분으로 나눠 넣어요")]
+Eat = Annotated[str, Field(max_length=40, description="먹을 시각. 24시간제 '19:00'. 아침인지 저녁인지 모르면 먼저 물어봐요")]
 Now = Annotated[str, Field(max_length=40, description="지금 시각. 24시간제 '18:20'")]
-Burners = Annotated[int, Field(json_schema_extra={"minimum": 1, "maximum": 6}, description="쓸 수 있는 화구 수")]
+Burners = Annotated[int, Field(json_schema_extra={"minimum": 1, "maximum": 6}, description="쓸 수 있는 화구 수. 말이 없으면 2")]
 Cooks = Annotated[int, Field(json_schema_extra={"minimum": 1, "maximum": 4}, description="같이 요리하는 사람 수")]
 Oven = Annotated[bool, Field(description="오븐이 있으면 true")]
 
@@ -122,24 +132,39 @@ def plain(items: list[BaseModel]) -> list[dict]:
     return [x.model_dump() for x in items]
 
 
-@mcp.tool(title="요리 찾기", annotations=hints("요리 찾기"), structured_output=False, description="기준표에서 요리를 찾아 일하는 시간과 기다리는 시간(재우기·담그기)을 나눠 알려 준다. 한 가지만 찾으면 단계도 보여 준다. 비우면 전체 목록.\nLook up Korean home dishes with hands-on time, waiting time and steps. Leave query empty for the full list.")
-def find_dishes(query: Annotated[str, Field(max_length=30, description="요리 이름 일부. 예: '찌개'")] = "") -> CallToolResult:
-    return run(service.find_dishes, query)
-
-
-@mcp.tool(title="한 상 순서 짜기", annotations=hints("한 상 순서 짜기"), structured_output=False, description="여러 요리를 먹을 시각에 맞춰 한꺼번에 끝내는 순서를 분 단위로 짠다. 데친 나물 헹구기처럼 바로 이어야 하는 일은 붙여 둔다. 화구 수와 손이 겹치지 않게 하고, 전이나 구이처럼 바로 먹어야 하는 요리가 마지막에 끝나게 맞춘다. 몇 시에 시작할지, 언제 무엇을 할지, 요리마다 언제 다 되는지를 돌려준다. 레시피 하나만 알고 싶을 때가 아니라 두 가지 넘게 같이 할 때 쓴다.\nBuild a minute-by-minute plan so several dishes finish together at eating time, respecting burners and hands.")
-def plan_meal(dishes: Names, eat_at: Eat, now: Annotated[str | None, Field(max_length=40, description="지금 시각을 알면 넣는다. 시작할 시각이 지났으면 지금부터 짠다")] = None, custom_dishes: Custom = [], burners: Burners = 2, cooks: Cooks = 1, oven: Oven = False) -> CallToolResult:
+@mcp.tool(title="한 상 시간표", annotations=hints("한 상 시간표"), structured_output=False, description=(
+    "여러 요리를 먹을 시각에 맞춰 같이 끝내는 순서를 1분 단위로 짜요. "
+    "몇 시에 불을 켜면 되는지, 언제 뭘 하는지, 요리마다 언제 다 되는지 알려 드려요. "
+    "화구가 모자라거나 손이 두 군데로 가지 않게 맞춰요. 전·구이는 상에 올리기 직전에 끝나게 해요. "
+    "데친 나물 헹구기처럼 바로 이어야 하는 일은 떼지 않아요. "
+    "「일곱 시에 될까요?」처럼 시간 안에 되는지만 물으면 now를 넣고 just_check를 true로 해요. "
+    "그러면 다 할 수 있는지, 모자라면 뭘 빼거나 사 오면 되는지 알려 드려요."
+))
+def table_timeline(dishes: Names, eat_at: Eat, now: Annotated[str | None, Field(max_length=40, description="지금 시각. 알면 넣어요. 시작할 시각이 벌써 지났으면 지금부터 짜요")] = None, just_check: Annotated[bool, Field(description="되는지만 볼 때 true. now가 꼭 있어야 해요")] = False, custom_dishes: Custom = [], burners: Burners = 2, cooks: Cooks = 1, oven: Oven = False) -> CallToolResult:
+    if just_check:
+        if not now:
+            return CallToolResult(content=[TextContent(type="text", text="되는지 보려면 지금 시각이 있어야 해요. 지금 몇 시인지 알려 주세요.")], isError=True)
+        return run(service.what_fits, dishes, eat_at, now, plain(custom_dishes), burners, cooks, oven)
     return run(service.plan_meal, dishes, eat_at, now, plain(custom_dishes), burners, cooks, oven)
 
 
-@mcp.tool(title="늦었을 때 다시 짜기", annotations=hints("늦었을 때 다시 짜기"), structured_output=False, description="요리하다가 늦어지거나 순서가 바뀌었을 때, 지금 시각과 끝낸 단계를 받아 남은 일을 다시 짠다. 제시간에 되는지, 안 되면 가장 이르게 먹을 수 있는 시각과 무엇을 빼면 되는지 알려 준다. 처음 짤 때는 plan_meal을 쓴다.\nRe-plan the remaining steps from the current time and progress; tells whether dinner is still on time or the earliest possible time.")
-def replan_meal(dishes: Names, eat_at: Eat, now: Now, progress: Annotated[list[Progress], Field(max_length=7, description="요리마다 끝낸 단계와 하고 있는 단계. 손대지 않은 요리는 빼도 된다")], custom_dishes: Custom = [], burners: Burners = 2, cooks: Cooks = 1, oven: Oven = False) -> CallToolResult:
+@mcp.tool(title="늦었을 때 따라잡기", annotations=hints("늦었을 때 따라잡기"), structured_output=False, description=(
+    "요리하다 늦어졌을 때 남은 일을 다시 짜요. "
+    "지금 시각과 요리마다 어디까지 했는지를 넣어요. 단계는 「재우기」, 「절이기」처럼 이름으로 넣어도 되고 번호로 넣어도 돼요. "
+    "「재운 지 5분」이면 doing에 '재우기', minutes_in에 5를 넣어요. 손대지 않은 요리는 progress에서 빼요. "
+    "제시간에 되는지, 늦으면 몇 시에 먹을 수 있는지, 뭘 빼면 시간을 맞추는지 알려 드려요. 지금 바로 할 일이 맨 앞에 나와요."
+))
+def catch_up(dishes: Names, eat_at: Eat, now: Now, progress: Annotated[list[Progress], Field(max_length=7, description="요리마다 어디까지 했는지")], custom_dishes: Custom = [], burners: Burners = 2, cooks: Cooks = 1, oven: Oven = False) -> CallToolResult:
     return run(service.replan_meal, dishes, eat_at, now, plain(progress), plain(custom_dishes), burners, cooks, oven)
 
 
-@mcp.tool(title="시간 안에 되는지 보기", annotations=hints("시간 안에 되는지 보기"), structured_output=False, description="지금부터 먹을 시각까지 이 요리들을 다 할 수 있는지 본다. 모자라면 무엇을 빼거나 사 오면 되는지, 다 하면 몇 시가 되는지 알려 준다. 아직 요리를 시작하기 전에 쓴다.\nCheck whether the menu fits the time left; if not, suggest which dish to drop or buy.")
-def what_fits(dishes: Names, eat_at: Eat, now: Now, custom_dishes: Custom = [], burners: Burners = 2, cooks: Cooks = 1, oven: Oven = False) -> CallToolResult:
-    return run(service.what_fits, dishes, eat_at, now, plain(custom_dishes), burners, cooks, oven)
+@mcp.tool(title="요리 단계 보기", annotations=hints("요리 단계 보기"), structured_output=False, description=(
+    "기준표에 있는 집밥 20가지 가운데서 요리를 찾아요. "
+    "손이 가는 시간과 재우기·불리기처럼 그냥 두는 시간을 나눠서 알려 드려요. 한 가지만 찾으면 단계 이름과 분도 보여 드려요. "
+    "「불고기는 왜 오래 걸려요?」 같은 물음이나, catch_up에 넣을 단계 이름을 모를 때 써요. 비우면 전체 목록이 나와요."
+))
+def dish_steps(query: Annotated[str, Field(max_length=30, description="요리 이름 일부. 예: '찌개'")] = "") -> CallToolResult:
+    return run(service.find_dishes, query)
 
 
 @mcp.custom_route("/health", methods=["GET"])
