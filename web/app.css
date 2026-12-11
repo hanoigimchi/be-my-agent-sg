@@ -1,0 +1,79 @@
+@font-face { font-family: "Bapsang Title"; font-weight: 700; src: url("/web/title-Bold.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Bapsang Text"; font-weight: 400; src: url("/web/body-Regular.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Bapsang Text"; font-weight: 700; src: url("/web/body-Bold.woff2") format("woff2"); font-display: swap; }
+:root { --navy: #17324d; --steel: #dfe7ec; --deep: #c6d3db; --fire: #d63f27; --fire-soft: #f3b3a5; --mute: #496177; --white: #fff; }
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--steel); }
+body { font: 400 1.0625rem/1.5 "Bapsang Text", sans-serif; color: var(--navy); max-width: 62rem; margin: 0 auto; padding: 1.5rem clamp(1rem, 4vw, 2rem) 4rem; word-break: keep-all; overflow-wrap: anywhere; }
+button, input, select { font: inherit; color: inherit; }
+button, select, label, summary { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--fire); outline-offset: 2px; }
+[hidden] { display: none !important; }
+h1 { font: 700 1.75rem/1.25 "Bapsang Title", serif; }
+header p { color: var(--mute); margin-top: .25rem; }
+form { display: grid; gap: 1.25rem; margin-top: 1.5rem; }
+fieldset { border: 0; padding: 0; }
+legend, .line label { font-weight: 700; }
+#menu { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.dish input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.dish span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .95rem; border-radius: 22px; background: var(--white); font-weight: 400; }
+.dish:hover span { background: var(--deep); }
+.dish input:checked + span { background: var(--navy); color: var(--white); font-weight: 700; }
+.dish input:focus-visible + span { outline: 3px solid var(--fire); outline-offset: 2px; }
+.line { display: flex; flex-wrap: wrap; gap: .75rem 1.75rem; }
+.line label { display: flex; align-items: center; gap: .6rem; }
+.line input, .line select { min-height: 44px; padding: 0 .7rem; border: 0; border-radius: 22px; background: var(--white); font-weight: 400; }
+#error { color: #a82813; font-weight: 700; }
+#error:empty { display: none; }
+
+#plan { margin-top: 2rem; background: var(--white); border-radius: 22px; padding: clamp(1.1rem, 3.5vw, 2rem); }
+.big { font: 700 clamp(1.6rem, 6vw, 2.5rem)/1.25 "Bapsang Title", serif; text-wrap: balance; }
+#sub { color: var(--mute); margin-top: .35rem; }
+.chart { position: relative; margin: 1.75rem 0 .75rem; display: grid; gap: .5rem; }
+.row { display: grid; grid-template-columns: 5.5rem 1fr; align-items: center; gap: .6rem; }
+.row > b { font-size: 1rem; line-height: 1.25; }
+.track { position: relative; height: 2.1rem; background: linear-gradient(var(--steel) 0 0) center / 100% 2px no-repeat; }
+.bar { position: absolute; top: 0; height: 100%; min-width: 3px; }
+.bar.h, .k.h::before { background: var(--navy); }
+.bar.b, .k.b::before { background: var(--fire-soft); }
+.bar.hb, .k.hb::before { background: var(--fire); }
+.bar.w { top: 32%; height: 36%; border: 2px solid var(--deep); background: var(--white); }
+.bar.past { opacity: .28; }
+.ready { position: absolute; top: 50%; transform: translate(6px, -50%); font-size: .8125rem; white-space: nowrap; color: var(--mute); }
+.axis { font-size: .875rem; color: var(--mute); }
+.axis .track { height: 1.4rem; background: none; }
+.axis i { position: absolute; transform: translateX(-50%); font-style: normal; white-space: nowrap; }
+.axis i.eat { color: var(--fire); font-weight: 700; }
+.pin { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--navy); pointer-events: none; }
+.key { display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; font-size: .875rem; color: var(--mute); }
+.k { display: inline-flex; align-items: center; gap: .4rem; }
+.k::before { content: ""; width: 14px; height: 14px; }
+.k.w::before { border: 2px solid var(--deep); }
+.go { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.5rem; }
+.go button, .now button { min-height: 52px; padding: 0 1.5rem; border: 0; border-radius: 26px; background: var(--steel); font-weight: 700; }
+.go button:hover, .now button:hover { background: var(--deep); }
+.now button { background: var(--white); }
+.go .first, .now .first { background: var(--navy); color: var(--white); }
+.go .first:hover, .now .first:hover { background: #0d2033; }
+.now { margin-top: 1.25rem; padding: 1.25rem; background: var(--steel); border-radius: 22px; }
+.now .who { font-weight: 700; color: var(--mute); }
+.now .do { font: 700 clamp(1.6rem, 7vw, 2.4rem)/1.25 "Bapsang Title", serif; margin: .15rem 0 .35rem; }
+.now .btns { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.now ul { list-style: none; padding: 0; margin-top: 1rem; }
+.now li { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; border-top: 1px solid var(--deep); }
+.told { font-weight: 700; color: #a82813; margin-bottom: .6rem; }
+details { margin-top: 1.5rem; }
+summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+#list { list-style: none; padding: 0; }
+#list li { display: grid; grid-template-columns: 3.6rem 1fr auto; gap: .75rem; padding: .5rem 0; border-top: 1px solid var(--steel); }
+#list time { font-weight: 700; }
+#list small { display: block; color: var(--mute); font-size: .9375rem; }
+#list .past { color: var(--mute); text-decoration: line-through; }
+.src { margin-top: 1.5rem; font-size: .875rem; color: var(--mute); }
+@media (max-width: 520px) {
+  .row { grid-template-columns: 4.4rem 1fr; }
+  .row > b { font-size: .9375rem; }
+  .ready { display: none; }
+  .now .btns .first { flex: 1 0 100%; }
+}
+.src a { color: inherit; }

@@ -1,0 +1,12 @@
+[project]
+name = "bapsang"
+version = "0.1.0"
+description = "일곱 시에 한 상 — 여러 요리를 먹을 시각에 맞춰 한꺼번에 끝내는 순서를 짜는 MCP 서버"
+requires-python = ">=3.11"
+dependencies = ["mcp>=1.12", "uvicorn", "starlette"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
