@@ -96,13 +96,13 @@ class CustomDish(BaseModel):
     serve: Annotated[Literal["right_away", "keep_warm", "cool_ok"], Field(description="다 된 뒤 어떻게 두는지. 전·구이처럼 식으면 맛없는 건 right_away, 국·찌개·찜은 keep_warm, 나물·무침·잡채처럼 식어도 괜찮은 건 cool_ok")] = "right_away"
 
 
-Step = int | Annotated[str, Field(max_length=40)]
+Step = Annotated[str, Field(max_length=40)]
 
 
 class Progress(BaseModel):
     dish: Annotated[str, Field(max_length=30, description="요리 이름. 예: '불고기'")]
-    done: Annotated[list[Step], Field(max_length=15, description="끝낸 단계. 이름('절이기')이나 번호(2) 다 돼요. 마지막으로 끝낸 단계 하나만 넣으면 그 앞은 다 끝난 걸로 봐요")] = []
-    doing: Annotated[Step | None, Field(description="지금 하고 있는 단계. 이름('재우기')이나 번호")] = None
+    done: Annotated[list[Step], Field(max_length=15, description="끝낸 단계 이름. 예: '절이기'. 번호를 알면 '2'처럼 글자로 넣어도 돼요. 마지막으로 끝낸 단계 하나만 넣으면 그 앞은 다 끝난 걸로 봐요")] = []
+    doing: Annotated[Step | None, Field(description="지금 하고 있는 단계 이름. 예: '재우기'. 번호면 '2'처럼 글자로")] = None
     minutes_in: Annotated[int | None, Field(description="그 단계를 시작한 지 몇 분 됐는지. '재운 지 5분'이면 5")] = None
     minutes_left: Annotated[int | None, Field(description="그 단계가 몇 분 남았는지. 알면 minutes_in 대신 넣어요")] = None
 
